@@ -6,7 +6,7 @@ import java.util.Map;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** Converte a DATABASE_URL (postgres://usuario:senha@host:porta/banco) para o formato do Java. */
+/** Converte a DATABASE_URL fornecida pelo OpsHub para o formato do Java. */
 public final class BancoDeDados {
 
     private static final Pattern URL = Pattern.compile("^postgres(?:ql)?://([^:]+):(.*)@([^@/]+)/(.+)$");
