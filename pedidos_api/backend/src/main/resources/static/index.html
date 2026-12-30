@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel de pedidos</title>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@400;600;800&display=swap" rel="stylesheet">
+<style>
+:root{--fundo:#e6ecea;--papel:#fff;--tinta:#14282a;--verde:#0b6b57;--ambar:#f2b21b}
+*{box-sizing:border-box}body{margin:0;background:var(--fundo);color:var(--tinta);font:16px/1.45 'Bricolage Grotesque',system-ui,sans-serif}
+[hidden]{display:none!important}
+header{background:var(--tinta);color:#fff;padding:14px 20px;display:flex;justify-content:space-between;align-items:center;gap:12px}
+h1{margin:0;font-size:1.5rem;font-weight:800}
+input,select,button{font:inherit;padding:10px 12px;border:2px solid var(--tinta);border-radius:4px;width:100%}
+button{background:var(--verde);border-color:var(--verde);color:#fff;font-weight:600;cursor:pointer}
+header button{width:auto}button.link{background:none;border:0;color:var(--verde);text-decoration:underline}
+:focus-visible{outline:3px solid var(--ambar);outline-offset:2px}
+#acesso{max-width:380px;margin:8vh auto;padding:0 20px;display:grid;gap:12px}#acesso h2{font-size:2rem;margin:0}
+#lista{display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:18px;padding:20px;align-items:start}
+article{background:var(--papel);padding:16px;border-top:8px solid var(--ambar);border-bottom:3px dashed #9db0ac}
+article.entregue,article.cancelado{border-top-color:#9db0ac;opacity:.7}
+article h3{margin:0;font-size:1.2rem}ul{padding-left:18px}.total{font-size:1.5rem;font-weight:800}
+#aviso{padding:0 20px;font-weight:600;color:#9b2c16;text-align:center}
+</style></head><body>
+<header><h1 id="titulo">Painel de pedidos</h1><button id="sair" hidden>Sair</button></header>
+<p id="aviso" role="alert"></p>
+<form id="acesso">
+ <h2 id="modo">Entrar</h2>
+ <input name="email" type="email" placeholder="E-mail" aria-label="E-mail" required>
+ <input name="senha" type="password" placeholder="Senha (mínimo 8 caracteres)" aria-label="Senha" minlength="8" required>
+ <input name="nomeComercio" class="novo" placeholder="Nome do comércio" aria-label="Nome do comércio" hidden>
+ <input name="slug" class="novo" placeholder="Endereço curto, ex.: pizzaria-do-ze" aria-label="Endereço curto" pattern="[a-z0-9]+(-[a-z0-9]+)*" hidden>
+ <button id="enviar">Entrar</button>
+ <button type="button" class="link" id="trocar">Criar conta do meu comércio</button>
+</form>
+<main id="lista" hidden></main>
+<script>
+const $=s=>document.querySelector(s);let novo=false,eu=null,timer;
+const STATUS={recebido:'Recebido',em_preparo:'Em preparo',pronto:'Pronto',entregue:'Entregue',cancelado:'Cancelado'};
+const token=()=>decodeURIComponent((document.cookie.match(/XSRF-TOKEN=([^;]+)/)||[])[1]||'');
+async function api(url,method='GET',body,tipo='application/json'){
+  const r=await fetch(url,{method,body,headers:{...(body&&{'Content-Type':tipo}),'X-XSRF-TOKEN':token()}});
+  if(!r.ok){const e=await r.json().catch(()=>({}));throw {status:r.status,msg:e.detalhes?.join('; ')||e.erro}}
+  return r.status===204||r.status===201?null:r.json();
+}
+function el(tag,texto){const e=document.createElement(tag);if(texto!=null)e.textContent=texto;return e}
+function tela(logado){$('#acesso').hidden=logado;$('#lista').hidden=$('#sair').hidden=!logado;
+  if(!logado){clearInterval(timer);$('#lista').replaceChildren();$('#titulo').textContent='Painel de pedidos'}}
+async function carregar(){
+  try{
+    const pedidos=await api('/pedidos/comercio/'+eu.id);
+    if(document.activeElement.tagName==='SELECT')return;
+    $('#aviso').textContent='';
+    $('#lista').replaceChildren(...pedidos.map(cartao));
+    if(!pedidos.length)$('#lista').append(el('p','Nenhum pedido ainda. Eles aparecem aqui assim que um cliente pedir.'));
+  }catch(e){if(e.status===401)tela(false);else $('#aviso').textContent='Não foi possível atualizar os pedidos.'}
+}
+function cartao(p){
+  const a=el('article'),ul=el('ul'),s=el('select');a.className=p.status;
+  p.itens.forEach(i=>ul.append(el('li',i.quantidade+' × '+i.nomeProduto)));
+  Object.entries(STATUS).forEach(([v,n])=>s.add(new Option(n,v,false,v===p.status)));
+  s.setAttribute('aria-label','Status do pedido de '+p.nomeCliente);
+  s.disabled=['entregue','cancelado'].includes(p.status);
+  s.onchange=async()=>{try{await api('/pedidos/'+p.id+'/status','PATCH',JSON.stringify({status:s.value}))}
+    catch(e){alert(e.msg||'Não foi possível mudar o status.')}s.blur();carregar()};
+  const t=el('p',Number(p.total).toLocaleString('pt-BR',{style:'currency',currency:'BRL'}));t.className='total';
+  a.append(el('h3',p.nomeCliente),el('div',[new Date(p.criadoEm).toLocaleString('pt-BR'),p.telefoneCliente].filter(Boolean).join(', ')),ul,t,s);
+  return a;
+}
+async function entrar(){eu=await api('/auth/eu');$('#titulo').textContent=eu.nome;tela(true);await carregar();clearInterval(timer);timer=setInterval(carregar,8000)}
+$('#trocar').onclick=()=>{novo=!novo;document.querySelectorAll('.novo').forEach(i=>{i.hidden=!novo;i.required=novo});
+  $('#modo').textContent=$('#enviar').textContent=novo?'Criar conta':'Entrar';
+  $('#trocar').textContent=novo?'Já tenho conta':'Criar conta do meu comércio'};
+$('#acesso').onsubmit=async ev=>{ev.preventDefault();$('#aviso').textContent='';
+  const d=Object.fromEntries(new FormData(ev.target));
+  try{
+    await fetch('/auth/eu');
+    if(novo)await api('/auth/cadastro','POST',JSON.stringify(d));
+    await api('/auth/login','POST',new URLSearchParams({username:d.email,password:d.senha}).toString(),'application/x-www-form-urlencoded');
+    ev.target.reset();await entrar();
+  }catch(e){$('#aviso').textContent=e.status===401?'E-mail ou senha incorretos.':e.msg||'Não foi possível concluir. Tente de novo.'}};
+$('#sair').onclick=async()=>{await api('/auth/logout','POST').catch(()=>{});tela(false)};
+entrar().catch(()=>tela(false));
+</script></body></html>
