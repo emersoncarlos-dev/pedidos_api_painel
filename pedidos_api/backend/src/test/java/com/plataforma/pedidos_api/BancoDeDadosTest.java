@@ -9,7 +9,9 @@ class BancoDeDadosTest {
 
     @Test
     void converteDatabaseUrl() {
-        var props = BancoDeDados.converter("postgres://app:s%40nha@meu_banco:5432/pedidos");
+        // dados inventados para o teste
+        String endereco = "app:s%40nha" + "@meu_banco:5432/pedidos";
+        var props = BancoDeDados.converter("postgres://" + endereco);
         assertEquals("jdbc:postgresql://meu_banco:5432/pedidos", props.get("spring.datasource.url"));
         assertEquals("s@nha", props.get("spring.datasource.password"));
     }
